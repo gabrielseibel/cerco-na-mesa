@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#2b1a10">
+<title>Cerco na Mesa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--wood:#2b1a10;--wood2:#4a2c17;--cream:#fff4e0;--gold:#ffc83d;--red:#e2463b;--green:#5fbf4a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--wood);color:var(--cream);font:600 16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none}
+body.ar,body.ar html{background:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:800 17px Nunito,system-ui,sans-serif;border:0;border-radius:14px;min-height:48px;padding:0 20px;cursor:pointer;color:var(--wood)}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--gold);box-shadow:0 5px 0 #b8850f}
+.primary:active{transform:translateY(3px);box-shadow:0 2px 0 #b8850f}
+.ghost{background:transparent;color:var(--cream);border:2px solid rgba(255,244,224,.35)}
+
+/* tela inicial */
+#start{position:fixed;inset:0;overflow-y:auto;z-index:5;padding:max(20px,env(safe-area-inset-top)) 20px 28px;
+  background:radial-gradient(120% 70% at 50% 0%,#6b3f1f 0%,var(--wood2) 45%,var(--wood) 100%)}
+.wrap{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+#art{width:100%;height:auto;display:block;margin-top:4px}
+h1{font:400 clamp(40px,12vw,54px)/1 "Lilita One",system-ui,sans-serif;margin:0;color:var(--gold);text-shadow:0 4px 0 #7a4a0c;letter-spacing:.5px}
+.lead{margin:0;font-size:17px;color:#f3dfc0}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s}
+ol li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:start;font-size:15px;color:#f3dfc0}
+ol li::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:rgba(255,200,61,.16);color:var(--gold);display:grid;place-items:center;font:400 18px "Lilita One",sans-serif}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(0,0,0,.25);padding:5px;border-radius:16px}
+.seg button{background:transparent;color:#f3dfc0;min-height:44px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--cream);color:var(--wood)}
+.label{font-size:13px;color:#d9bf98;margin:0 0 -8px}
+.actions{display:grid;gap:10px}
+#note{font-size:13px;color:#d9bf98;margin:0;text-align:center}
+#note.warn{color:#ffb4a8}
+#best{text-align:center;margin:0;font-size:14px;color:var(--gold)}
+
+/* HUD */
+#hud{position:fixed;inset:0;z-index:4;pointer-events:none;background:transparent;font-family:Nunito,system-ui,sans-serif}
+#hud[hidden]{display:none}
+.top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;align-items:center}
+.pill{background:rgba(27,16,9,.72);color:var(--cream);border-radius:999px;padding:6px 14px;font:400 20px "Lilita One",sans-serif;white-space:nowrap}
+#score{color:var(--gold);min-width:64px;text-align:center}
+#exit{margin-left:auto;pointer-events:auto;background:rgba(27,16,9,.72);color:var(--cream);min-height:44px;padding:0 16px;font-size:15px}
+#hpbox{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 54px);left:12px;right:12px;display:flex;align-items:center;gap:8px}
+#hpbox span{font-size:13px;background:rgba(27,16,9,.72);padding:2px 10px;border-radius:999px}
+#hp{flex:1;height:12px;border-radius:999px;background:rgba(27,16,9,.72);overflow:hidden;border:2px solid rgba(27,16,9,.72)}
+#hp i{display:block;height:100%;width:100%;background:var(--green);border-radius:999px;transition:width .25s,background .25s}
+#hint{position:absolute;left:16px;right:16px;bottom:max(28px,env(safe-area-inset-bottom));text-align:center}
+#hint p{display:inline-block;margin:0;background:rgba(27,16,9,.78);padding:10px 16px;border-radius:14px;font-size:16px;max-width:360px}
+#hint[hidden]{display:none}
+#banner{position:absolute;top:34%;left:0;right:0;text-align:center;font:400 clamp(34px,10vw,52px) "Lilita One",sans-serif;color:var(--gold);text-shadow:0 4px 0 #7a4a0c,0 0 24px rgba(0,0,0,.5);opacity:0;transform:scale(.7);transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+#banner.show{opacity:1;transform:scale(1)}
+#over{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,12,6,.55);pointer-events:auto;padding:20px}
+#over[hidden]{display:none}
+.card{background:var(--cream);color:var(--wood);border-radius:22px;padding:24px;max-width:340px;width:100%;display:grid;gap:12px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.card h2{margin:0;font:400 34px/1.05 "Lilita One",sans-serif;color:var(--red)}
+.card p{margin:0 0 4px}
+.card .ghost{color:var(--wood);border-color:rgba(43,26,16,.25)}
+@media (prefers-reduced-motion:reduce){#banner{transition:opacity .2s}}
+</style>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<section id="start">
+  <div class="wrap">
+    <svg id="art" viewBox="0 0 400 210" aria-hidden="true">
+      <defs>
+        <linearGradient id="tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5630"/><stop offset="1" stop-color="#6a3f21"/></linearGradient>
+        <g id="sold"><rect x="-4" y="-2" width="3" height="8" fill="#3a2a20"/><rect x="1" y="-2" width="3" height="8" fill="#3a2a20"/><rect x="-6" y="-14" width="12" height="13" rx="2" fill="#3f7d3a"/><circle cy="-19" r="5" fill="#e8b48a"/><path d="M-5.5 -20a5.5 5.5 0 0 1 11 0z" fill="#a9b3bd"/><rect x="7" y="-30" width="1.6" height="34" fill="#6b4226"/><path d="M7.8 -36l2.5 6h-5z" fill="#a9b3bd"/></g>
+      </defs>
+      <path d="M70 40H330L400 210H0Z" fill="url(#tb)"/>
+      <path d="M70 40H330L333 48H67Z" fill="#a46a3c"/>
+      <g stroke="#5e381c" stroke-width="1.2" opacity=".5" fill="none"><path d="M60 80Q200 74 340 82"/><path d="M40 125Q210 118 360 128"/><path d="M18 170Q200 160 382 172"/></g>
+      <ellipse cx="200" cy="168" rx="58" ry="12" fill="#000" opacity=".25"/>
+      <g transform="translate(200 168)">
+        <rect x="-36" y="-48" width="72" height="48" fill="#b9b2a6"/><rect x="-12" y="-26" width="24" height="26" rx="12" fill="#6b4226"/>
+        <g fill="#b9b2a6"><rect x="-36" y="-56" width="10" height="8"/><rect x="-18" y="-56" width="10" height="8"/><rect x="0" y="-56" width="10" height="8"/><rect x="18" y="-56" width="10" height="8"/></g>
+        <rect x="-50" y="-70" width="20" height="70" fill="#a39b8e"/><rect x="30" y="-70" width="20" height="70" fill="#a39b8e"/>
+        <path d="M-54 -70L-40 -98L-26 -70Z" fill="#d6453a"/><path d="M26 -70L40 -98L54 -70Z" fill="#d6453a"/>
+        <rect x="-1" y="-84" width="2" height="30" fill="#6b4226"/><path d="M1 -84h18l-5 6 5 6h-18z" fill="#e2463b"/>
+      </g>
+      <use href="#sold" transform="translate(96 92) scale(.8)"/>
+      <use href="#sold" transform="translate(300 104) scale(.85)"/>
+      <use href="#sold" transform="translate(132 150) scale(1)"/>
+      <use href="#sold" transform="translate(272 158) scale(1.05)"/>
+      <g transform="translate(330 150)"><ellipse rx="16" ry="5" fill="#3f7d3a" opacity=".6"/><text x="2" y="-12" font-family="Lilita One,sans-serif" font-size="26" fill="#ffc83d" stroke="#7a4a0c" stroke-width="1">+5</text></g>
+    </svg>
+    <h1>Cerco na Mesa</h1>
+    <p class="lead">Soldadinhos marcham pela sua mesa de verdade rumo ao castelo. Esmague todos com o dedo antes que derrubem as muralhas.</p>
+    <ol>
+      <li>Aponte a câmera para uma mesa bem iluminada e mova o celular devagar até aparecer o círculo.</li>
+      <li>Toque na tela para colocar o castelo.</li>
+      <li>Toque nos soldados para esmagar. Laranjas são rápidos; azuis têm escudo e precisam de dois toques.</li>
+    </ol>
+    <p class="label">Tamanho da mesa</p>
+    <div class="seg" role="group" aria-label="Tamanho da mesa">
+      <button id="small" aria-pressed="false">Pequena</button>
+      <button id="large" aria-pressed="true">Grande</button>
+    </div>
+    <div class="actions">
+      <button id="go" class="primary">Começar em AR</button>
+      <button id="demo" class="ghost">Testar sem câmera</button>
+    </div>
+    <p id="note">Funciona no Chrome para Android com o Google Play Services para AR instalado.</p>
+    <p id="best" hidden></p>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="pill" id="score">0</div>
+    <div class="pill" id="wave">Onda 1</div>
+    <button id="exit">Sair</button>
+  </div>
+  <div id="hpbox"><span>Castelo</span><div id="hp"><i></i></div></div>
+  <div id="hint" hidden><p id="hintText"></p></div>
+  <div id="banner"></div>
+  <div id="over" hidden>
+    <div class="card">
+      <h2>O castelo caiu!</h2>
+      <p id="final"></p>
+      <button id="again" class="primary">Jogar de novo</button>
+      <button id="move" class="ghost">Mudar o castelo de lugar</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+{
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.01, 30);
+scene.add(new THREE.HemisphereLight(0xfff6e8, 0x6b5040, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, {left:-.7, right:.7, top:.7, bottom:-.7, near:.05, far:3});
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+const world = new THREE.Group();
+world.visible = false;
+scene.add(world);
+
+const M = (c, o={}) => new THREE.MeshStandardMaterial({color:c, roughness:.8, flatShading:true, ...o});
+const mesh = (g, m, x=0, y=0, z=0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; return o; };
+
+/* mesa (modo teste) e captador de sombras (AR) */
+const woodTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d'); x.fillStyle = '#7a4a28'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 140; i++) {
+    x.strokeStyle = `rgba(${Math.random()<.5?60:140},${Math.random()<.5?32:80},14,${.05+Math.random()*.08})`;
+    x.lineWidth = 2 + Math.random()*6; x.beginPath();
+    const y = Math.random()*512; x.moveTo(0, y);
+    for (let k = 0; k <= 512; k += 64) x.lineTo(k, y + Math.sin(k*.01 + i)*4);
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(2, 2);
+  t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const table = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial({map:woodTex, roughness:.7}));
+table.rotation.x = -Math.PI/2; table.receiveShadow = true; table.visible = false; world.add(table);
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({opacity:.35}));
+catcher.rotation.x = -Math.PI/2; catcher.position.y = .0002; catcher.receiveShadow = true; world.add(catcher);
+
+/* castelo */
+const stone = M(0xb9b2a6), stoneD = M(0x9c958a), roofM = M(0xd6453a), woodM = M(0x6b4226), flagM = M(0xe2463b);
+function buildCastle(ghost) {
+  const g = new THREE.Group();
+  const m = k => ghost || k;
+  g.add(mesh(new THREE.BoxGeometry(.06, .05, .06), m(stone), 0, .025, 0));
+  const cren = new THREE.BoxGeometry(.009, .008, .009);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+    const a = -.022 + i*.0147;
+    g.add(mesh(cren, m(stone), a, .054, s*.026), mesh(cren, m(stone), s*.026, .054, a));
+  }
+  const tw = new THREE.CylinderGeometry(.012, .014, .072, 10), rf = new THREE.ConeGeometry(.017, .03, 10);
+  for (const [x, z] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+    g.add(mesh(tw, m(stoneD), x*.033, .036, z*.033), mesh(rf, m(roofM), x*.033, .087, z*.033));
+  }
+  g.add(mesh(new THREE.BoxGeometry(.018, .026, .004), m(woodM), 0, .013, .031));
+  g.add(mesh(new THREE.CylinderGeometry(.0009, .0009, .045, 5), m(woodM), 0, .072, 0));
+  g.add(mesh(new THREE.BoxGeometry(.02, .012, .001), m(flagM), .01, .088, 0));
+  return g;
+}
+const castle = buildCastle(); world.add(castle);
+
+/* mira de posicionamento */
+const reticle = new THREE.Group(); reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+const ring = new THREE.Mesh(new THREE.RingGeometry(.06, .07, 40).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xffc83d}));
+reticle.add(ring);
+reticle.add(buildCastle(new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.35, depthWrite:false})));
+
+/* soldados */
+const TYPES = {
+  normal: {tunic:M(0x3f7d3a), speed:1,   hp:1, pts:5,  scale:1},
+  fast:   {tunic:M(0xd9822b), speed:1.8, hp:1, pts:10, scale:.85},
+  shield: {tunic:M(0x2f5fa8), speed:.8,  hp:2, pts:15, scale:1.1},
+};
+const skin = M(0xe8b48a), steel = M(0xa9b3bd, {roughness:.4, metalness:.5}), dark = M(0x3a2a20), shieldM = M(0x2a4f8f);
+const G_ = {
+  leg: new THREE.BoxGeometry(.0045, .013, .0045).translate(0, -.0065, 0),
+  body: new THREE.BoxGeometry(.013, .015, .009),
+  head: new THREE.SphereGeometry(.0055, 10, 8),
+  helm: new THREE.SphereGeometry(.0062, 10, 6, 0, Math.PI*2, 0, Math.PI/2),
+  spear: new THREE.CylinderGeometry(.0008, .0008, .042, 5),
+  tip: new THREE.ConeGeometry(.0019, .007, 5),
+  shield: new THREE.BoxGeometry(.017, .019, .0025),
+};
+function makeSoldier(type) {
+  const T = TYPES[type], g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const legL = mesh(G_.leg, dark, -.0034, .013, 0), legR = mesh(G_.leg, dark, .0034, .013, 0);
+  inner.add(legL, legR, mesh(G_.body, T.tunic, 0, .0205, 0), mesh(G_.head, skin, 0, .0335, 0),
+    mesh(G_.helm, steel, 0, .0345, 0), mesh(G_.spear, woodM, .0095, .026, 0), mesh(G_.tip, steel, .0095, .0505, 0));
+  let shield = null;
+  if (type === 'shield') { shield = mesh(G_.shield, shieldM, 0, .021, .0075); inner.add(shield); }
+  inner.scale.setScalar(T.scale);
+  g.scale.setScalar(.001);
+  g.userData = {type, T, hp:T.hp, legL, legR, inner, shield, phase:Math.random()*6, state:'spawn', t:0, knock:0};
+  return g;
+}
+
+/* efeitos */
+const fx = [];
+const debrisG = new THREE.BoxGeometry(.003, .003, .003), splatG = new THREE.CircleGeometry(.018, 18).rotateX(-Math.PI/2);
+const rippleG = new THREE.RingGeometry(.007, .010, 24).rotateX(-Math.PI/2);
+const textCache = {};
+function textTex(s) {
+  if (textCache[s]) return textCache[s];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d'); x.font = '96px "Lilita One", Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 12; x.strokeStyle = '#7a4a0c'; x.strokeText(s, 128, 68); x.fillStyle = '#ffc83d'; x.fillText(s, 128, 68);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return textCache[s] = t;
+}
+function addFx(obj, life, update) { world.add(obj); fx.push({obj, life, t:0, update}); }
+function burst(pos, mat) {
+  const splat = new THREE.Mesh(splatG, new THREE.MeshBasicMaterial({color:mat.color, transparent:true, opacity:.75, depthWrite:false}));
+  splat.position.set(pos.x, .0006, pos.z); splat.rotation.y = Math.random()*6;
+  addFx(splat, 2.5, (o, k) => { o.material.opacity = .75*(1-k); o.scale.setScalar(1 + k*.3); });
+  for (let i = 0; i < 9; i++) {
+    const d = mesh(debrisG, i%3 ? mat : skin, pos.x, .015, pos.z);
+    const v = new THREE.Vector3((Math.random()-.5)*.3, .18 + Math.random()*.2, (Math.random()-.5)*.3);
+    addFx(d, .9, (o, k, dt) => {
+      v.y -= 1.3*dt; o.position.addScaledVector(v, dt);
+      if (o.position.y < .0015) { o.position.y = .0015; v.set(v.x*.4, 0, v.z*.4); }
+      o.rotation.x += dt*12; o.scale.setScalar(1 - k*.6);
+    });
+  }
+}
+function popText(pos, s) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:textTex(s), transparent:true, depthTest:false}));
+  sp.renderOrder = 10; sp.scale.set(.09, .045, 1); sp.position.set(pos.x, .05, pos.z);
+  addFx(sp, .9, (o, k) => { o.position.y = .05 + k*.06; o.material.opacity = 1 - k*k; });
+}
+function ripple(p) {
+  const r = new THREE.Mesh(rippleG, new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.8, depthWrite:false}));
+  r.position.set(p.x, .001, p.z);
+  addFx(r, .4, (o, k) => { o.scale.setScalar(1 + k*2.5); o.material.opacity = .8*(1-k); });
+}
+
+/* som */
+let ac;
+function audioInit() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} }
+function tone(f, dur, type='sine', vol=.2, slide=1, delay=0) {
+  if (!ac) return;
+  const t0 = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0);
+  if (slide !== 1) o.frequency.exponentialRampToValueAtTime(Math.max(30, f*slide), t0 + dur);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur);
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+/* estado do jogo */
+const G = {state:'menu', mode:null, score:0, hp:10, maxHp:10, wave:0, toSpawn:0, spawnT:0, between:0, arena:.45, base:Math.PI, shake:0, flash:0};
+const enemies = [];
+let best = 0;
+try { best = +localStorage.getItem('cerco-best') || 0; } catch (e) {}
+function showBest() { $('best').hidden = !best; $('best').textContent = `Recorde: ${best} pontos`; }
+showBest();
+
+function hud() {
+  $('score').textContent = G.score;
+  $('wave').textContent = `Onda ${Math.max(1, G.wave)}`;
+  const k = G.hp / G.maxHp, bar = $('hp').firstElementChild;
+  bar.style.width = (k*100) + '%';
+  bar.style.background = k > .5 ? 'var(--green)' : k > .25 ? 'var(--gold)' : 'var(--red)';
+}
+let bannerTimer;
+function banner(s) {
+  const b = $('banner'); b.textContent = s; b.classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), 1500);
+}
+function hint(s) { $('hint').hidden = !s; $('hintText').textContent = s || ''; }
+
+function clearBoard() {
+  for (const e of enemies) world.remove(e);
+  enemies.length = 0;
+  for (const f of fx) world.remove(f.obj);
+  fx.length = 0;
+}
+function resetGame() {
+  clearBoard();
+  Object.assign(G, {score:0, hp:G.maxHp, wave:0, state:'playing'});
+  $('over').hidden = true;
+  nextWave(); hud();
+}
+function nextWave() {
+  G.wave++; G.toSpawn = 4 + G.wave*2; G.spawnT = 1.4;
+  banner(`Onda ${G.wave}`); hud();
+  tone(660, .15, 'triangle', .15); tone(880, .22, 'triangle', .15, 1, .15);
+}
+function spawn() {
+  const w = G.wave, r = Math.random();
+  const fastP = Math.min(.35, (w-1)*.1), shieldP = w >= 3 ? Math.min(.3, (w-2)*.08) : 0;
+  const type = r < shieldP ? 'shield' : r < shieldP + fastP ? 'fast' : 'normal';
+  const e = makeSoldier(type);
+  const a = G.base + (Math.random() - .5)*Math.PI*.9, R = G.arena*(.9 + Math.random()*.1);
+  e.position.set(Math.sin(a)*R, 0, Math.cos(a)*R);
+  e.userData.speed = (.03 + w*.005) * e.userData.T.speed;
+  world.add(e); enemies.push(e);
+}
+function hitCastle(e) {
+  removeEnemy(e);
+  G.hp--; G.shake = .35; G.flash = 1; hud();
+  tone(110, .35, 'sawtooth', .12, .5); buzz(120);
+  if (G.hp <= 0) gameOver();
+}
+function removeEnemy(e) { world.remove(e); enemies.splice(enemies.indexOf(e), 1); }
+function gameOver() {
+  G.state = 'over';
+  if (G.score > best) { best = G.score; try { localStorage.setItem('cerco-best', best); } catch (e) {} }
+  $('final').textContent = `${G.score} pontos · chegou à onda ${G.wave} · recorde ${best}`;
+  $('move').hidden = G.mode !== 'ar';
+  $('over').hidden = false;
+  tone(300, .7, 'sawtooth', .12, .3); buzz([80, 60, 160]);
+}
+
+/* toque: raio contra os soldados */
+const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function handleRay(o, d) {
+  if (G.state === 'placing') { if (reticle.visible) place(); return; }
+  if (G.state !== 'playing' && G.state !== 'between') return;
+  const ray = new THREE.Ray(o.clone().sub(world.position), d.clone().normalize());
+  let hit = null, bd = Infinity;
+  const c = new THREE.Vector3();
+  for (const e of enemies) {
+    if (e.userData.state === 'dying') continue;
+    c.copy(e.position); c.y += .02*e.userData.T.scale;
+    const t = c.clone().sub(ray.origin).dot(ray.direction);
+    if (t < 0) continue;
+    const ds = ray.distanceSqToPoint(c), thr = .02 + .035*t;
+    if (ds < thr*thr && ds < bd) { bd = ds; hit = e; }
+  }
+  if (hit) return hitEnemy(hit);
+  const p = ray.intersectPlane(floor, new THREE.Vector3());
+  if (p) ripple(p);
+}
+function hitEnemy(e) {
+  const d = e.userData;
+  d.hp--;
+  if (d.hp > 0) {
+    if (d.shield) {
+      const s = d.shield, wp = s.getWorldPosition(new THREE.Vector3()).sub(world.position);
+      d.inner.remove(s); s.position.copy(wp); world.add(s);
+      const v = new THREE.Vector3(Math.sin(e.rotation.y)*-.12, .25, Math.cos(e.rotation.y)*-.12);
+      addFx(s, .8, (o, k, dt) => { v.y -= 1.3*dt; o.position.addScaledVector(v, dt); o.rotation.x += dt*10; o.scale.setScalar(1-k); });
+      d.shield = null;
+    }
+    d.knock = .25;
+    tone(1300, .12, 'triangle', .12, .8); buzz(25);
+    return;
+  }
+  d.state = 'dying'; d.t = 0;
+  G.score += d.T.pts; hud();
+  burst(e.position, d.T.tunic);
+  popText(e.position, '+' + d.T.pts);
+  tone(170, .14, 'square', .1, .3); tone(85, .22, 'sine', .35, .5); buzz(40);
+}
+
+/* posicionar o castelo (AR) */
+function place() {
+  world.position.setFromMatrixPosition(reticle.matrix);
+  world.visible = true; reticle.visible = false; hint('');
+  const cp = camera.getWorldPosition(new THREE.Vector3()).sub(world.position);
+  G.base = Math.atan2(cp.x, cp.z) + Math.PI;
+  setupBoard();
+  castle.scale.setScalar(.01); G.pop = 0;
+  resetGame();
+}
+function setupBoard() {
+  castle.rotation.y = G.base;
+  sun.position.copy(world.position).add(new THREE.Vector3(.35, .9, .25));
+  sun.target.position.copy(world.position);
+}
+
+/* atualização por quadro */
+const ease = k => 1 + 2.7*Math.pow(k-1, 3) + 1.7*Math.pow(k-1, 2);
+function update(dt, now) {
+  if (G.state === 'placing' && reticle.visible) ring.scale.setScalar(1 + Math.sin(now*5)*.06);
+  if (G.pop !== undefined && G.pop < 1) { G.pop = Math.min(1, G.pop + dt*3); castle.scale.setScalar(Math.max(.01, ease(G.pop))); }
+  if (G.shake > 0) { G.shake -= dt; castle.position.x = Math.sin(now*90)*.003*Math.max(0, G.shake)/.35; } else castle.position.x = 0;
+  if (G.flash > 0) { G.flash = Math.max(0, G.flash - dt*3); stone.emissive.setRGB(G.flash*.8, 0, 0); stoneD.emissive.setRGB(G.flash*.8, 0, 0); }
+
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.t += dt; const k = Math.min(1, f.t/f.life);
+    f.update(f.obj, k, dt);
+    if (k >= 1) { world.remove(f.obj); fx.splice(i, 1); }
+  }
+
+  const active = G.state === 'playing' || G.state === 'between';
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i], d = e.userData; d.t += dt;
+    if (d.state === 'dying') {
+      const k = Math.min(1, d.t/.1);
+      e.scale.set(1 + .6*k, Math.max(.12, 1 - .9*k), 1 + .6*k);
+      if (d.t > .45) removeEnemy(e);
+      continue;
+    }
+    if (d.state === 'spawn') { const k = Math.min(1, d.t/.3); e.scale.setScalar(Math.max(.001, ease(k))); if (k >= 1) d.state = 'walk'; }
+    if (!active) continue;
+    const dist = Math.hypot(e.position.x, e.position.z);
+    if (dist < .048) { hitCastle(e); continue; }
+    const ux = -e.position.x/dist, uz = -e.position.z/dist;
+    let sp = d.speed;
+    if (d.knock > 0) { d.knock -= dt; sp = -.12; }
+    e.position.x += ux*sp*dt; e.position.z += uz*sp*dt;
+    e.rotation.y = Math.atan2(ux, uz);
+    const sw = Math.sin(d.phase + now*13*d.T.speed);
+    d.legL.rotation.x = sw*.7; d.legR.rotation.x = -sw*.7;
+    d.inner.position.y = Math.abs(sw)*.0018;
+  }
+
+  if (G.state === 'playing') {
+    G.spawnT -= dt;
+    if (G.toSpawn > 0 && G.spawnT <= 0) {
+      spawn(); G.toSpawn--;
+      G.spawnT = Math.max(.45, 1.8 - G.wave*.15) * (.6 + Math.random()*.8);
+    }
+    if (G.toSpawn === 0 && !enemies.some(e => e.userData.state !== 'dying')) {
+      G.state = 'between'; G.between = 2.4; banner('Onda vencida!');
+    }
+  } else if (G.state === 'between') {
+    G.between -= dt;
+    if (G.between <= 0) { G.state = 'playing'; nextWave(); }
+  }
+}
+
+/* modo AR */
+let hitSource = null, refSpace = null, session = null;
+async function startAR() {
+  audioInit();
+  $('hud').hidden = false; $('over').hidden = true;
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay'], domOverlay:{root:$('hud')}
+    });
+  } catch (err) {
+    $('hud').hidden = true;
+    note('Não deu para abrir o AR neste aparelho. Confira se o Google Play Services para AR está instalado.', true);
+    return;
+  }
+  G.mode = 'ar';
+  document.body.classList.add('ar');
+  $('start').hidden = true; $('hud').hidden = false; $('over').hidden = true;
+  table.visible = false; catcher.visible = true; scene.background = null;
+  world.visible = false; clearBoard();
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  refSpace = renderer.xr.getReferenceSpace();
+  const viewer = await session.requestReferenceSpace('viewer');
+  hitSource = await session.requestHitTestSource({space:viewer});
+  session.addEventListener('select', onSelect);
+  session.addEventListener('end', onEnd);
+  G.state = 'placing'; hud();
+  hint('Aponte para a mesa e mova o celular devagar. Quando o círculo amarelo aparecer, toque para colocar o castelo.');
+}
+const tmpM = new THREE.Matrix4();
+function onSelect(e) {
+  const pose = e.frame.getPose(e.inputSource.targetRaySpace, refSpace);
+  if (!pose) return;
+  tmpM.fromArray(pose.transform.matrix);
+  handleRay(new THREE.Vector3().setFromMatrixPosition(tmpM), new THREE.Vector3(0, 0, -1).transformDirection(tmpM));
+}
+function onEnd() {
+  if (hitSource) hitSource.cancel?.();
+  hitSource = null; session = null;
+  backToMenu();
+}
+function backToMenu() {
+  document.body.classList.remove('ar');
+  clearBoard(); world.visible = false; reticle.visible = false;
+  G.state = 'menu'; G.mode = null;
+  $('hud').hidden = true; $('start').hidden = false; showBest();
+}
+
+/* modo teste */
+function startDemo() {
+  audioInit();
+  G.mode = 'demo';
+  $('start').hidden = true; $('hud').hidden = false; hint('');
+  table.visible = true; catcher.visible = false; scene.background = new THREE.Color(0x2b1a10);
+  world.position.set(0, 0, 0); world.visible = true;
+  G.base = Math.PI; setupBoard(); fitDemoCamera();
+  castle.scale.setScalar(.01); G.pop = 0;
+  resetGame();
+}
+function fitDemoCamera() {
+  const R = G.arena, hfov = 2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect);
+  const dist = Math.max(1.2*R, .95*R/Math.tan(hfov/2));
+  camera.position.set(0, dist*.62, dist*.5);
+  camera.lookAt(0, 0, -R*.55);
+}
+addEventListener('pointerdown', e => {
+  if (G.mode !== 'demo' || e.target.closest('button,.card')) return;
+  const ndc = new THREE.Vector2(e.clientX/innerWidth*2 - 1, -e.clientY/innerHeight*2 + 1);
+  const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, camera);
+  handleRay(rc.ray.origin, rc.ray.direction);
+});
+
+/* interface */
+function note(s, warn) { $('note').textContent = s; $('note').classList.toggle('warn', !!warn); }
+function setArena(big) {
+  G.arena = big ? .45 : .28;
+  $('large').setAttribute('aria-pressed', big); $('small').setAttribute('aria-pressed', !big);
+}
+$('small').onclick = () => setArena(false);
+$('large').onclick = () => setArena(true);
+$('go').onclick = startAR;
+$('demo').onclick = startDemo;
+$('exit').onclick = () => { if (session) session.end(); else backToMenu(); };
+$('again').onclick = () => { if (G.mode === 'demo') { castle.scale.setScalar(.01); G.pop = 0; } resetGame(); };
+$('move').onclick = () => {
+  $('over').hidden = true; clearBoard(); world.visible = false; G.state = 'placing';
+  hint('Toque onde quer o castelo.');
+};
+$('hud').addEventListener('beforexrselect', e => { if (e.target.closest('button,.card')) e.preventDefault(); });
+
+if (!window.isSecureContext) {
+  $('go').disabled = true; note('Abra esta página por um endereço https para usar o AR.', true);
+} else if (!navigator.xr) {
+  $('go').disabled = true; note('Este navegador não tem WebXR. Use o Chrome atualizado em um Android compatível com ARCore.', true);
+} else {
+  navigator.xr.isSessionSupported('immersive-ar').then(ok => {
+    if (!ok) { $('go').disabled = true; note('Este aparelho não suporta AR no navegador. Use o Chrome em um Android compatível com ARCore, ou teste sem câmera.', true); }
+  }).catch(() => {});
+}
+
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (G.mode === 'demo') fitDemoCamera();
+});
+
+window.__cerco = {enemies, camera, world, G};
+const clock = new THREE.Clock();
+renderer.setAnimationLoop((time, frame) => {
+  const dt = Math.min(clock.getDelta(), .05);
+  if (frame && hitSource && G.state === 'placing') {
+    const res = frame.getHitTestResults(hitSource);
+    if (res.length) {
+      const p = res[0].getPose(refSpace);
+      reticle.visible = true; reticle.matrix.fromArray(p.transform.matrix);
+    } else reticle.visible = false;
+  }
+  update(dt, time/1000);
+  if (G.mode) renderer.render(scene, camera);
+});
+}
+</script>
+</body>
+</html>
