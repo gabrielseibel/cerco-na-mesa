@@ -787,7 +787,7 @@ addEventListener('resize', () => {
   if (G.mode === 'demo') fitDemoCamera();
 });
 
-window.__cerco = {enemies, camera, world, G};
+window.__cerco = {enemies, camera, world, G, H, processHand};
 const clock = new THREE.Clock();
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(clock.getDelta(), .05);
