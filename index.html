@@ -497,6 +497,9 @@ function loadHands() {
       minHandDetectionConfidence:.5, minHandPresenceConfidence:.5, minTrackingConfidence:.5});
     try { H.lm = await HandLandmarker.createFromOptions(files, opts('GPU')); H.delegate = 'GPU'; }
     catch (e) { H.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); H.delegate = 'CPU'; }
+    // a primeira detecção compila os shaders e trava por segundos: faz isso aqui, fora do AR
+    const blank = new ImageData(240, 320);
+    for (let i = 0; i < 2; i++) { H.lastTs = performance.now() + i; H.lm.detectForVideo(blank, H.lastTs); }
     H.ready = true;
   })();
   H.loading.catch(e => { H.loading = null; H.err = 'detector: ' + (e && e.message || e); });
