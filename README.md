@@ -8,6 +8,8 @@ MVP de jogo em realidade aumentada para Android (Chrome + WebXR). Coloque um cas
 3. Quando aparecer o círculo amarelo, toque para colocar o castelo.
 4. Toque nos soldados: verdes valem 5, laranjas (rápidos) valem 10, azuis (com escudo, dois toques) valem 15.
 
+**Mãos (teste):** escolha "Mãos" na tela inicial. No AR, faça uma pinça (polegar encostando no indicador) em cima do soldado para esmagar. Usa o acesso à câmera do WebXR (`camera-access`) e o MediaPipe Hand Landmarker; o toque continua valendo.
+
 "Testar sem câmera" roda o jogo numa mesa virtual, em qualquer navegador.
 
 ## Publicar

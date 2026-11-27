@@ -36,6 +36,7 @@ ol li::before{content:counter(s);width:32px;height:32px;border-radius:50%;backgr
 .seg button[aria-pressed=true]{background:var(--cream);color:var(--wood)}
 .label{font-size:13px;color:#d9bf98;margin:0 0 -8px}
 .actions{display:grid;gap:10px}
+#handc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #note{font-size:13px;color:#d9bf98;margin:0;text-align:center}
 #note.warn{color:#ffb4a8}
 #best{text-align:center;margin:0;font-size:14px;color:var(--gold)}
@@ -105,6 +106,11 @@ ol li::before{content:counter(s);width:32px;height:32px;border-radius:50%;backgr
       <button id="small" aria-pressed="false">Pequena</button>
       <button id="large" aria-pressed="true">Grande</button>
     </div>
+    <p class="label">Como esmagar</p>
+    <div class="seg" role="group" aria-label="Como esmagar">
+      <button id="ctlTouch" aria-pressed="true">Toque na tela</button>
+      <button id="ctlHands" aria-pressed="false">Mãos (teste)</button>
+    </div>
     <div class="actions">
       <button id="go" class="primary">Começar em AR</button>
       <button id="demo" class="ghost">Testar sem câmera</button>
@@ -115,6 +121,7 @@ ol li::before{content:counter(s);width:32px;height:32px;border-radius:50%;backgr
 </section>
 
 <div id="hud" hidden>
+  <canvas id="handc"></canvas>
   <div class="top">
     <div class="pill" id="score">0</div>
     <div class="pill" id="wave">Onda 1</div>
@@ -415,6 +422,7 @@ function setupBoard() {
 /* atualização por quadro */
 const ease = k => 1 + 2.7*Math.pow(k-1, 3) + 1.7*Math.pow(k-1, 2);
 function update(dt, now) {
+  if (H.cool > 0) H.cool -= dt;
   if (G.state === 'placing' && reticle.visible) ring.scale.setScalar(1 + Math.sin(now*5)*.06);
   if (G.pop !== undefined && G.pop < 1) { G.pop = Math.min(1, G.pop + dt*3); castle.scale.setScalar(Math.max(.01, ease(G.pop))); }
   if (G.shake > 0) { G.shake -= dt; castle.position.x = Math.sin(now*90)*.003*Math.max(0, G.shake)/.35; } else castle.position.x = 0;
@@ -464,6 +472,138 @@ function update(dt, now) {
   }
 }
 
+/* mãos: câmera do AR + MediaPipe */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const H = {on:false, ready:false, loading:null, lm:null, binding:null, prog:null, uTex:null, fb:null, tex:null, w:0, h:0, buf:null, img:null,
+  n:0, lastTs:0, pinched:false, cool:0, seen:0, noCam:0, busy:false};
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+const handc = $('handc'), hctx = handc.getContext('2d');
+const cursor = new THREE.Mesh(new THREE.RingGeometry(.012, .016, 32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xffc83d, transparent:true, opacity:.9, depthTest:false}));
+cursor.renderOrder = 9; cursor.visible = false; world.add(cursor);
+
+function loadHands() {
+  if (H.loading) return H.loading;
+  H.loading = (async () => {
+    const {FilesetResolver, HandLandmarker} = await import(MP + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    const opts = delegate => ({baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numHands:1,
+      minHandDetectionConfidence:.5, minHandPresenceConfidence:.5, minTrackingConfidence:.5});
+    try { H.lm = await HandLandmarker.createFromOptions(files, opts('GPU')); }
+    catch (e) { H.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+    H.ready = true;
+  })();
+  H.loading.catch(() => { H.loading = null; });
+  return H.loading;
+}
+function setupHandGL() {
+  const gl = renderer.getContext();
+  H.binding = new XRWebGLBinding(session, gl);
+  if (H.prog) return;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+out vec2 uv;void main(){vec2 q=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=q;gl_Position=vec4(q*2.-1.,0.,1.);}`));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision mediump float;in vec2 uv;uniform sampler2D t;out vec4 o;void main(){o=texture(t,uv);}`));
+  gl.linkProgram(p);
+  H.prog = p; H.uTex = gl.getUniformLocation(p, 't');
+  H.fb = gl.createFramebuffer(); H.tex = gl.createTexture();
+}
+function sizeTarget(gl, cw, ch) {
+  const k = 320/Math.max(cw, ch), w = Math.round(cw*k), h = Math.round(ch*k);
+  if (w === H.w && h === H.h) return;
+  H.w = w; H.h = h;
+  gl.bindTexture(gl.TEXTURE_2D, H.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, H.fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, H.tex, 0);
+  H.buf = new Uint8Array(w*h*4); H.img = new ImageData(w, h);
+}
+function handFrame(frame) {
+  if (!H.on || !H.ready || !H.binding || ++H.n % 2) return;
+  const pose = frame.getViewerPose(refSpace), view = pose && pose.views[0];
+  if (!view) return;
+  if (!view.camera) {
+    if (++H.noCam === 30) hint('Este aparelho não liberou a câmera para as mãos. Use o toque na tela.');
+    return;
+  }
+  const gl = renderer.getContext(), prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  const camTex = H.binding.getCameraImage(view.camera);
+  sizeTarget(gl, view.camera.width, view.camera.height);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, H.fb);
+  gl.viewport(0, 0, H.w, H.h);
+  for (const c of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(c);
+  gl.colorMask(true, true, true, true);
+  gl.useProgram(H.prog); gl.bindVertexArray(null);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex); gl.uniform1i(H.uTex, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, H.w, H.h, gl.RGBA, gl.UNSIGNED_BYTE, H.buf);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
+  renderer.resetState();
+  const row = H.w*4, d = H.img.data;
+  for (let y = 0; y < H.h; y++) d.set(H.buf.subarray((H.h-1-y)*row, (H.h-y)*row), y*row);
+  let ts = performance.now(); if (ts <= H.lastTs) ts = H.lastTs + 1; H.lastTs = ts;
+  let res; try { res = H.lm.detectForVideo(H.img, ts); } catch (e) { return; }
+  processHand(res.landmarks && res.landmarks[0]);
+}
+function rayFromScreen(nx, ny) {
+  const xc = renderer.xr.getCamera(), cam = (xc.cameras && xc.cameras[0]) || xc;
+  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(nx*2 - 1, 1 - ny*2), cam);
+  return rc.ray;
+}
+function processHand(lm) {
+  if (!lm) {
+    if (H.seen > 0 && --H.seen === 0) { cursor.visible = false; drawHand(null); }
+    return;
+  }
+  H.seen = 4;
+  const dist = (a, b) => Math.hypot((lm[a].x - lm[b].x)*H.w, (lm[a].y - lm[b].y)*H.h);
+  const ratio = dist(4, 8) / Math.max(1, dist(0, 9));
+  const px = (lm[4].x + lm[8].x)/2, py = (lm[4].y + lm[8].y)/2;
+  const r = rayFromScreen(px, py);
+  const p = new THREE.Ray(r.origin.clone().sub(world.position), r.direction).intersectPlane(floor, new THREE.Vector3());
+  cursor.visible = !!p && world.visible;
+  if (p) cursor.position.set(p.x, .002, p.z);
+  if (!H.pinched && ratio < .3 && H.cool <= 0) {
+    H.pinched = true; H.cool = .3;
+    handleRay(r.origin, r.direction);
+  } else if (H.pinched && ratio > .5) H.pinched = false;
+  cursor.material.color.set(H.pinched ? 0xe2463b : 0xffc83d);
+  cursor.scale.setScalar(H.pinched ? .6 : 1);
+  drawHand(lm, px, py);
+}
+function drawHand(lm, px, py) {
+  const dpr = Math.min(devicePixelRatio, 2), W = handc.clientWidth, Hh = handc.clientHeight;
+  if (handc.width !== Math.round(W*dpr)) { handc.width = Math.round(W*dpr); handc.height = Math.round(Hh*dpr); }
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.clearRect(0, 0, W, Hh);
+  if (!lm) return;
+  hctx.lineCap = 'round'; hctx.lineJoin = 'round';
+  hctx.shadowColor = 'rgba(255,255,255,.8)'; hctx.shadowBlur = 10;
+  hctx.strokeStyle = 'rgba(255,255,255,.85)'; hctx.lineWidth = 4;
+  hctx.beginPath();
+  for (const [a, b] of CONN) { hctx.moveTo(lm[a].x*W, lm[a].y*Hh); hctx.lineTo(lm[b].x*W, lm[b].y*Hh); }
+  hctx.stroke();
+  hctx.shadowBlur = 0;
+  hctx.fillStyle = H.pinched ? '#e2463b' : '#ffc83d';
+  for (const i of [4, 8]) { hctx.beginPath(); hctx.arc(lm[i].x*W, lm[i].y*Hh, 7, 0, Math.PI*2); hctx.fill(); }
+  hctx.strokeStyle = H.pinched ? '#e2463b' : '#ffc83d'; hctx.lineWidth = 3;
+  hctx.beginPath(); hctx.arc(px*W, py*Hh, H.pinched ? 10 : 18, 0, Math.PI*2); hctx.stroke();
+}
+function setControl(hands) {
+  H.on = hands;
+  $('ctlHands').setAttribute('aria-pressed', hands); $('ctlTouch').setAttribute('aria-pressed', !hands);
+  if (!hands) { $('go').disabled = !arOk; if (arOk) note(baseNote); return; }
+  $('go').disabled = true; note('Carregando o detector de mãos…');
+  loadHands().then(() => {
+    if (!H.on) return;
+    $('go').disabled = !arOk;
+    note('Detector pronto. No jogo, faça uma pinça (polegar encostando no indicador) em cima do soldado para esmagar. O toque na tela continua valendo.');
+  }).catch(() => { note('Não consegui carregar o detector de mãos. Confira a internet e tente de novo.', true); setControl(false); });
+}
+
 /* modo AR */
 let hitSource = null, refSpace = null, session = null;
 async function startAR() {
@@ -471,7 +611,7 @@ async function startAR() {
   $('hud').hidden = false; $('over').hidden = true;
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
-      requiredFeatures:['hit-test'], optionalFeatures:['dom-overlay'], domOverlay:{root:$('hud')}
+      requiredFeatures:['hit-test'], optionalFeatures:H.on ? ['dom-overlay', 'camera-access'] : ['dom-overlay'], domOverlay:{root:$('hud')}
     });
   } catch (err) {
     $('hud').hidden = true;
@@ -488,9 +628,15 @@ async function startAR() {
   refSpace = renderer.xr.getReferenceSpace();
   const viewer = await session.requestReferenceSpace('viewer');
   hitSource = await session.requestHitTestSource({space:viewer});
+  H.noCam = 0; H.n = 0;
+  if (H.on) {
+    try { setupHandGL(); } catch (e) { H.binding = null; }
+    if (session.enabledFeatures && !session.enabledFeatures.includes('camera-access')) H.binding = null;
+  }
   session.addEventListener('select', onSelect);
   session.addEventListener('end', onEnd);
   G.state = 'placing'; hud();
+  if (H.on && !H.binding) note('Câmera para as mãos indisponível neste aparelho; jogando com toque.', true);
   hint('Aponte para a mesa e mova o celular devagar. Quando o círculo amarelo aparecer, toque para colocar o castelo.');
 }
 const tmpM = new THREE.Matrix4();
@@ -502,6 +648,7 @@ function onSelect(e) {
 }
 function onEnd() {
   if (hitSource) hitSource.cancel?.();
+  H.binding = null; H.seen = 0; cursor.visible = false; drawHand(null);
   hitSource = null; session = null;
   backToMenu();
 }
@@ -554,12 +701,18 @@ $('move').onclick = () => {
 };
 $('hud').addEventListener('beforexrselect', e => { if (e.target.closest('button,.card')) e.preventDefault(); });
 
+let arOk = false;
+const baseNote = $('note').textContent;
+$('ctlTouch').onclick = () => setControl(false);
+$('ctlHands').onclick = () => setControl(true);
 if (!window.isSecureContext) {
   $('go').disabled = true; note('Abra esta página por um endereço https para usar o AR.', true);
 } else if (!navigator.xr) {
   $('go').disabled = true; note('Este navegador não tem WebXR. Use o Chrome atualizado em um Android compatível com ARCore.', true);
 } else {
   navigator.xr.isSessionSupported('immersive-ar').then(ok => {
+    arOk = ok;
+    if (ok && !H.on) $('go').disabled = false;
     if (!ok) { $('go').disabled = true; note('Este aparelho não suporta AR no navegador. Use o Chrome em um Android compatível com ARCore, ou teste sem câmera.', true); }
   }).catch(() => {});
 }
@@ -582,6 +735,7 @@ renderer.setAnimationLoop((time, frame) => {
       reticle.visible = true; reticle.matrix.fromArray(p.transform.matrix);
     } else reticle.visible = false;
   }
+  if (frame && G.mode === 'ar' && G.state !== 'menu') handFrame(frame);
   update(dt, time/1000);
   if (G.mode) renderer.render(scene, camera);
 });
