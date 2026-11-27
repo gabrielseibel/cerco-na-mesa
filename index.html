@@ -482,7 +482,7 @@ const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const H = {on:false, ready:false, loading:null, lm:null, binding:null, prog:null, uTex:null, fb:null, tex:null, w:0, h:0, buf:null, img:null,
   n:0, lastTs:0, pinched:false, cool:0, seen:0, noCam:0, video:null, stream:null, cv:null,
-  src:'-', delegate:'-', err:'', dets:0, found:0, rate:0, ratio:null, tick:0};
+  src:'-', delegate:'-', ori:0, miss:0, bright:null, dw:0, dh:0, err:'', dets:0, found:0, rate:0, ratio:null, tick:0};
 const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 const handc = $('handc'), hctx = handc.getContext('2d');
 const cursor = new THREE.Mesh(new THREE.RingGeometry(.012, .016, 32).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:0xffc83d, transparent:true, opacity:.9, depthTest:false}));
@@ -494,7 +494,7 @@ function loadHands() {
     const {FilesetResolver, HandLandmarker} = await import(MP + '/vision_bundle.mjs');
     const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
     const opts = delegate => ({baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numHands:1,
-      minHandDetectionConfidence:.5, minHandPresenceConfidence:.5, minTrackingConfidence:.5});
+      minHandDetectionConfidence:.35, minHandPresenceConfidence:.35, minTrackingConfidence:.35});
     try { H.lm = await HandLandmarker.createFromOptions(files, opts('GPU')); H.delegate = 'GPU'; }
     catch (e) { H.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); H.delegate = 'CPU'; }
     // a primeira detecção compila os shaders e trava por segundos: faz isso aqui, fora do AR
@@ -554,18 +554,43 @@ function handFrame(frame) {
   renderer.resetState();
   const row = H.w*4, d = H.img.data;
   for (let y = 0; y < H.h; y++) d.set(H.buf.subarray((H.h-1-y)*row, (H.h-y)*row), y*row);
+  // brilho médio: 0 quer dizer que a imagem da câmera chegou preta
+  let sum = 0, cnt = 0;
+  for (let i = 0; i < d.length; i += 4*61) { sum += d[i] + d[i+1] + d[i+2]; cnt++; }
+  H.bright = Math.round(sum/cnt/3);
+  // a imagem pode vir deitada (orientação do sensor): testa as rotações possíveis até achar a mão
+  const pair = (innerHeight > innerWidth) === (H.h > H.w) ? [0, 2] : [1, 3];
+  if (!pair.includes(H.ori)) H.ori = pair[0];
+  let input = H.img, dw = H.w, dh = H.h;
+  if (H.ori) {
+    if (!H.scv) { H.scv = document.createElement('canvas'); H.rcv = document.createElement('canvas'); }
+    H.scv.width = H.w; H.scv.height = H.h; H.scv.getContext('2d').putImageData(H.img, 0, 0);
+    dw = H.ori === 2 ? H.w : H.h; dh = H.ori === 2 ? H.h : H.w;
+    if (H.rcv.width !== dw || H.rcv.height !== dh) { H.rcv.width = dw; H.rcv.height = dh; }
+    const r = H.rcv.getContext('2d', {willReadFrequently:true});
+    if (H.ori === 1) r.setTransform(0, 1, -1, 0, H.h, 0);
+    else if (H.ori === 3) r.setTransform(0, -1, 1, 0, 0, H.w);
+    else r.setTransform(-1, 0, 0, -1, H.w, H.h);
+    r.drawImage(H.scv, 0, 0); r.setTransform(1, 0, 0, 1, 0, 0);
+    input = r.getImageData(0, 0, dw, dh);
+  }
+  H.dw = dw; H.dh = dh;
   let ts = performance.now(); if (ts <= H.lastTs) ts = H.lastTs + 1; H.lastTs = ts;
-  let res; try { res = H.lm.detectForVideo(H.img, ts); } catch (e) { H.err = 'detect: ' + e.message; return; }
+  let res; try { res = H.lm.detectForVideo(input, ts); } catch (e) { H.err = 'detect: ' + e.message; return; }
   H.dets++;
-  if (H.dets % 8 === 1) thumbFrom(c => { c.putImageData(H.img, 0, 0); });
-  processHand(res.landmarks && res.landmarks[0]);
+  const lm = res.landmarks && res.landmarks[0];
+  if (lm) H.miss = 0;
+  else if (++H.miss >= 15) { H.miss = 0; H.ori = H.ori === pair[0] ? pair[1] : pair[0]; }
+  if (H.dets % 8 === 1) thumbFrom(c => { c.putImageData(input, 0, 0); });
+  processHand(lm);
 }
 /* miniatura do que o detector está vendo */
 const thumb = $('thumb'), tctx = thumb.getContext('2d');
 function thumbFrom(paint) {
-  if (!H.cv || H.cv.width !== H.w || H.cv.height !== H.h) { H.cv = document.createElement('canvas'); H.cv.width = H.w; H.cv.height = H.h; }
+  const w = H.dw || H.w, h = H.dh || H.h;
+  if (!H.cv || H.cv.width !== w || H.cv.height !== h) { H.cv = document.createElement('canvas'); H.cv.width = w; H.cv.height = h; }
   paint(H.cv.getContext('2d'));
-  const th = Math.round(96*H.h/H.w);
+  const th = Math.round(96*h/w);
   if (thumb.height !== th) thumb.height = th;
   tctx.drawImage(H.cv, 0, 0, 96, th);
   const lm = H.last;
@@ -577,6 +602,7 @@ function diag(now) {
   H.rate = Math.round(H.dets/dt); H.dets = 0;
   $('diagText').textContent =
 `fonte   ${H.src}
+imagem  ${H.dw || '-'}x${H.dh || '-'} rot ${(H.ori || 0)*90}° brilho ${H.bright ?? '-'}
 modelo  ${H.ready ? 'ok ' + H.delegate : 'não carregado'}
 det/s   ${H.rate}
 mão     ${H.seen ? 'vista' : 'nenhuma'}
@@ -590,7 +616,7 @@ async function startWebcam() {
   } catch (e) { H.err = 'webcam: ' + e.name; hint('Sem acesso à webcam. Jogue com o mouse.'); return; }
   const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.srcObject = H.stream;
   await v.play();
-  H.video = v; H.w = v.videoWidth; H.h = v.videoHeight; H.src = `webcam ${H.w}x${H.h}`;
+  H.video = v; H.w = H.dw = v.videoWidth; H.h = H.dh = v.videoHeight; H.src = `webcam ${H.w}x${H.h}`;
   hint('Mostre a mão para a webcam e faça uma pinça em cima do soldado.');
 }
 function stopWebcam() {
@@ -622,7 +648,8 @@ function processHand(lm) {
     return;
   }
   H.seen = 4;
-  const dist = (a, b) => Math.hypot((lm[a].x - lm[b].x)*H.w, (lm[a].y - lm[b].y)*H.h);
+  const dw = H.dw || H.w, dh = H.dh || H.h;
+  const dist = (a, b) => Math.hypot((lm[a].x - lm[b].x)*dw, (lm[a].y - lm[b].y)*dh);
   const ratio = H.ratio = dist(4, 8) / Math.max(1, dist(0, 9));
   const px = (lm[4].x + lm[8].x)/2, py = (lm[4].y + lm[8].y)/2;
   const r = rayFromScreen(px, py);
