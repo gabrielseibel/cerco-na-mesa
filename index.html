@@ -690,6 +690,7 @@ function setControl(hands) {
   loadHands().then(() => {
     if (!H.on) return;
     $('go').disabled = !arOk;
+    if (/SamsungBrowser/.test(navigator.userAgent)) return note('Atenção: o Samsung Internet não deixa o jogo ver a câmera no AR. Para usar as mãos, abra este link no Chrome.', true);
     note('Detector pronto. "Testar sem câmera" usa a webcam do PC. No jogo, faça uma pinça (polegar encostando no indicador) em cima do soldado para esmagar. O toque na tela continua valendo.');
   }).catch(() => { note('Não consegui carregar o detector de mãos. Confira a internet e tente de novo.', true); setControl(false); });
 }
@@ -722,12 +723,17 @@ async function startAR() {
   if (H.on) {
     try { setupHandGL(); } catch (e) { H.binding = null; }
     if (session.enabledFeatures && !session.enabledFeatures.includes('camera-access')) H.binding = null;
+    H.src = H.binding ? 'AR aguardando' : 'AR sem câmera liberada';
+    if (!H.binding) H.err = /SamsungBrowser/.test(navigator.userAgent) ? 'Samsung Internet não libera a câmera; use o Chrome' : 'navegador não liberou camera-access';
   }
   session.addEventListener('select', onSelect);
   session.addEventListener('end', onEnd);
   G.state = 'placing'; hud();
-  if (H.on && !H.binding) note('Câmera para as mãos indisponível neste aparelho; jogando com toque.', true);
-  hint('Aponte para a mesa e mova o celular devagar. Quando o círculo amarelo aparecer, toque para colocar o castelo.');
+  hint(H.on && !H.binding
+    ? (/SamsungBrowser/.test(navigator.userAgent)
+        ? 'O Samsung Internet não deixa o jogo ver a câmera, então as mãos não funcionam aqui. Abra o link no Chrome. Por enquanto, jogue tocando: toque na mesa quando o círculo aparecer.'
+        : 'Este navegador não deixou o jogo ver a câmera, então as mãos não funcionam. Use o Chrome atualizado. Por enquanto, jogue tocando: toque na mesa quando o círculo aparecer.')
+    : 'Aponte para a mesa e mova o celular devagar. Quando o círculo amarelo aparecer, toque para colocar o castelo.');
 }
 const tmpM = new THREE.Matrix4();
 function onSelect(e) {
